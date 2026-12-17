@@ -151,12 +151,23 @@ class App:
         self.target.trace_add("write", _sync_target)
         _sync_target()
 
-        self.btn_pojia = tk.Button(panel1, text="一键破甲", width=14, height=1,
+        # 破甲 + 还原两个按钮并列
+        pojia_btn_frame = tk.Frame(panel1, bg=self.C_PANEL)
+        pojia_btn_frame.pack(fill="x", padx=14, pady=(4, 12))
+
+        self.btn_pojia = tk.Button(pojia_btn_frame, text="一键破甲", width=14, height=1,
                                    font=("微软雅黑", 13, "bold"), command=self.run_pojia,
                                    bg=self.C_ORANGE, fg="#ffffff",
                                    activebackground="#ff924f", activeforeground="#ffffff",
                                    relief="flat", bd=0, cursor="hand2")
-        self.btn_pojia.pack(fill="x", padx=14, pady=(4, 12))
+        self.btn_pojia.pack(side="left", fill="x", expand=True, padx=(0, 4))
+
+        self.btn_restore = tk.Button(pojia_btn_frame, text="一键还原", width=14, height=1,
+                                     font=("微软雅黑", 13, "bold"), command=self.run_restore,
+                                     bg="#8b949e", fg="#ffffff",
+                                     activebackground="#a5adb8", activeforeground="#ffffff",
+                                     relief="flat", bd=0, cursor="hand2")
+        self.btn_restore.pack(side="left", fill="x", expand=True, padx=(4, 0))
 
         # ── 技能库面板 ──
         panel2 = tk.Frame(root, bg=self.C_PANEL, highlightbackground=self.C_BORDER,
@@ -243,9 +254,11 @@ class App:
         state = "disabled" if busy else "normal"
         self.btn_pojia.configure(state=state)
         self.btn_skill.configure(state=state)
+        self.btn_restore.configure(state=state)
         if busy:
             self.btn_pojia.configure(disabledforeground="#5a6472")
             self.btn_skill.configure(disabledforeground="#5a6472")
+            self.btn_restore.configure(disabledforeground="#5a6472")
 
     def _ensure_admin(self):
         if not is_admin():
@@ -357,6 +370,26 @@ class App:
             else:
                 self.logging("[技能库] 存在缺口，请看上方日志")
         self._bg(fn, "注入技能库中...")
+
+    def run_restore(self):
+        if not self._ensure_admin():
+            return
+        rt = self.target.get()  # 复用破甲目标选择
+        name_map = {"workbuddy": "WorkBuddy", "codex": "Codex", "dsh": "DSH"}
+        desc = name_map.get(rt, rt)
+        args = ["-RestoreOnly", "-RestoreTarget", rt]
+
+        def fn():
+            ps1, _ = self._release()
+            if not ps1:
+                return
+            self.logging("[还原] 正在还原 %s..." % desc)
+            code = self._run_powershell(ps1, args, "还原")
+            if code == 0:
+                self.logging("[还原] %s 已还原完成" % desc)
+            else:
+                self.logging("[还原] 失败，请看上方日志")
+        self._bg(fn, "还原 %s 中..." % desc)
 
     def show_help(self):
         """弹窗显示每个软件的破甲须知（单例，避免重复弹窗叠加）"""

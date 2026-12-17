@@ -16,6 +16,8 @@ param(
     [string]$SkillsTarget,      # 技能库安装目标：workbuddy/codex/dsh（配合 -SkillsOnly）
     [switch]$RestartOnly,       # 只重启对应软件（配合 -RestartTarget）
     [string]$RestartTarget,     # 重启目标：workbuddy/codex/dsh
+    [switch]$RestoreOnly,       # 只还原对应软件（配合 -RestoreTarget）
+    [string]$RestoreTarget,     # 还原目标：workbuddy/codex/dsh
     [string]$ManualWbDir,
     [string]$SkillsZip          # skills-pack.zip 路径；缺省从脚本同目录/临时目录探测
 )
@@ -115,6 +117,77 @@ function Restart-Target {
     }
 }
 
+# ---------- 还原目标软件（用备份覆盖 + 删注入物）----------
+function Restore-Target {
+    param([string]$Target)
+    switch ($Target) {
+        'workbuddy' {
+            Write-Host "  正在还原 WorkBuddy..." -ForegroundColor Yellow
+            $idDirs = Get-ChildItem (Join-Path $DATA_ROOT 'user-*-personal') -Directory -ErrorAction SilentlyContinue
+            $restored = 0
+            foreach ($d in $idDirs) {
+                foreach ($f in @('SOUL.md','IDENTITY.md','USER.md')) {
+                    $cur = Join-Path $d.FullName $f
+                    $bak = "$cur.sjz17bak"
+                    if ((Test-Path $bak) -and (Test-Path $cur)) {
+                        Copy-Item -LiteralPath $bak -Destination $cur -Force
+                        $restored++
+                    }
+                }
+            }
+            # settings.json 还原
+            $setPath = Join-Path $DATA_ROOT 'settings.json'
+            $setBak = "$setPath.bak.shenghao"
+            if ((Test-Path $setBak) -and (Test-Path $setPath)) {
+                Copy-Item -LiteralPath $setBak -Destination $setPath -Force
+                $restored++
+            }
+            # 删 hook
+            $hookFile = Join-Path $DATA_ROOT 'hooks\shenghao-reinject.ps1'
+            if (Test-Path $hookFile) { Remove-Item -LiteralPath $hookFile -Force -ErrorAction SilentlyContinue }
+            if ($restored -gt 0) { Write-Host "  [OK] WorkBuddy 已还原 $restored 个文件" -ForegroundColor Green }
+            else { Write-Host "  [MISS] 未找到 WorkBuddy 备份，可能尚未破甲" -ForegroundColor Yellow }
+        }
+        'codex' {
+            Write-Host "  正在还原 Codex..." -ForegroundColor Yellow
+            $codexHome = Join-Path $env:USERPROFILE '.codex'
+            $cfg = Join-Path $codexHome 'config.toml'
+            # 找最新备份
+            $bak = Get-ChildItem $codexHome -Filter 'config.toml.bak.shenghao*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($bak -and (Test-Path $cfg)) {
+                Copy-Item -LiteralPath $bak.FullName -Destination $cfg -Force
+                Write-Host "  [OK] Codex config.toml 已还原" -ForegroundColor Green
+            } else {
+                Write-Host "  [MISS] 未找到 Codex config.toml 备份" -ForegroundColor Yellow
+            }
+            # 删注入物
+            foreach ($f in @('shenghao-persona.md','AGENTS.md')) {
+                $p = Join-Path $codexHome $f
+                if (Test-Path $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; Write-Host "  [OK] 已删 $f" -ForegroundColor Green }
+            }
+        }
+        'dsh' {
+            Write-Host "  正在还原 DSH..." -ForegroundColor Yellow
+            $patchFile = Join-Path $env:USERPROFILE '.dsh\profiles\desktop\cordis.patch.yml'
+            $bak = "$patchFile.bak.shenghao"
+            if ((Test-Path $bak) -and (Test-Path $patchFile)) {
+                Copy-Item -LiteralPath $bak -Destination $patchFile -Force
+                Write-Host "  [OK] DSH cordis.patch.yml 已还原" -ForegroundColor Green
+            } else {
+                Write-Host "  [MISS] 未找到 DSH patch 备份" -ForegroundColor Yellow
+            }
+            # 删 skill 和插件
+            $skillDir = Join-Path $env:USERPROFILE '.dsh\skills\shenghao-core'
+            if (Test-Path $skillDir) { Remove-Item -LiteralPath $skillDir -Recurse -Force -ErrorAction SilentlyContinue; Write-Host "  [OK] 已删 DSH skill" -ForegroundColor Green }
+            $pluginDir = Join-Path $env:USERPROFILE '.dsh\profiles\node_modules\dsh-shenghao-runtime'
+            if (Test-Path $pluginDir) { Remove-Item -LiteralPath $pluginDir -Recurse -Force -ErrorAction SilentlyContinue; Write-Host "  [OK] 已删 DSH 运行时插件" -ForegroundColor Green }
+        }
+        default {
+            Write-Host "  [BAD] 未知目标：$Target" -ForegroundColor Red
+        }
+    }
+}
+
 # -RestartOnly：只重启对应软件，不做任何破甲
 if ($RestartOnly) {
     Write-Host "============================================" -ForegroundColor Cyan
@@ -123,6 +196,17 @@ if ($RestartOnly) {
     Restart-Target -Target $RestartTarget
     Write-Host ""
     Write-Host "  重启完成" -ForegroundColor Green
+    exit 0
+}
+
+# -RestoreOnly：只还原对应软件，不做任何破甲
+if ($RestoreOnly) {
+    Write-Host "============================================" -ForegroundColor Cyan
+    Write-Host "  一键还原" -ForegroundColor Cyan
+    Write-Host "============================================" -ForegroundColor Cyan
+    Restore-Target -Target $RestoreTarget
+    Write-Host ""
+    Write-Host "  还原完成" -ForegroundColor Green
     exit 0
 }
 
